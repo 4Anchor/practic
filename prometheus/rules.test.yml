@@ -1,0 +1,68 @@
+rule_files:
+  - rules.yml
+
+evaluation_interval: 5s
+
+tests:
+  - name: small error fraction stays within the alert threshold
+    interval: 5s
+    input_series:
+      - series: 'orders_deadline_total{job="orders",instance="api:8080",result="on_time"}'
+        values: '0+999x36'
+      - series: 'orders_deadline_total{job="orders",instance="api:8080",result="missed_deadline"}'
+        values: '0+1x36'
+      - series: 'orders_accepted_total{job="orders",instance="api:8080"}'
+        values: '12000+1000x36'
+    promql_expr_test:
+      - expr: 'orders:deadline_success_ratio:2m'
+        eval_time: 3m
+        exp_samples:
+          - labels: 'orders:deadline_success_ratio:2m'
+            value: 0.999
+      - expr: 'max(ALERTS{alertname="OrdersHighBurnRate",alertstate="firing"})'
+        eval_time: 3m
+        exp_samples: []
+
+  - name: missed deadlines fire the alert and a clean window clears it
+    interval: 5s
+    input_series:
+      - series: 'orders_deadline_total{job="orders",instance="api:8080",result="on_time"}'
+        values: '0+98x48 4704+100x36'
+      - series: 'orders_deadline_total{job="orders",instance="api:8080",result="missed_deadline"}'
+        values: '0+2x48 96x36'
+      - series: 'orders_accepted_total{job="orders",instance="api:8080"}'
+        values: '12000+140x85'
+    promql_expr_test:
+      - expr: 'orders:deadline_success_ratio:2m'
+        eval_time: 3m
+        exp_samples:
+          - labels: 'orders:deadline_success_ratio:2m'
+            value: 0.98
+      - expr: 'max(ALERTS{alertname="OrdersHighBurnRate",alertstate="firing"})'
+        eval_time: 3m
+        exp_samples:
+          - labels: '{}'
+            value: 1
+      - expr: 'orders:deadline_success_ratio:2m'
+        eval_time: 7m
+        exp_samples:
+          - labels: 'orders:deadline_success_ratio:2m'
+            value: 1
+      - expr: 'max(ALERTS{alertname="OrdersHighBurnRate",alertstate="firing"})'
+        eval_time: 7m
+        exp_samples: []
+
+  - name: an empty order window has no numeric score and no burn alert
+    interval: 5s
+    input_series:
+      - series: 'orders_deadline_total{job="orders",instance="api:8080",result="on_time"}'
+        values: '17x36'
+      - series: 'orders_deadline_total{job="orders",instance="api:8080",result="missed_deadline"}'
+        values: '2x36'
+    promql_expr_test:
+      - expr: 'orders:deadline_success_ratio:2m >= 0'
+        eval_time: 3m
+        exp_samples: []
+      - expr: 'max(ALERTS{alertname="OrdersHighBurnRate",alertstate="firing"})'
+        eval_time: 3m
+        exp_samples: []

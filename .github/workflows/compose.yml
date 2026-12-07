@@ -1,0 +1,32 @@
+name: Compose smoke test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      LAB_DEADLINE_SECONDS: "4"
+      COMPOSE_PROJECT_NAME: orders-smoke
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start lab
+        run: docker compose up -d --build --wait --wait-timeout 60
+      - name: Check Prometheus configuration
+        run: docker compose exec -T prometheus promtool check config /etc/prometheus/prometheus.yml
+      - name: Verify the outage and recovery
+        run: python3 tests/smoke.py
+      - name: Compose logs
+        if: failure()
+        run: docker compose logs --no-color --tail=80
+      - name: Clean up
+        if: always()
+        run: docker compose down -v

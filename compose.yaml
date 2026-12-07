@@ -1,0 +1,37 @@
+x-orders: &orders
+  build: .
+  init: true
+  environment:
+    ORDER_DB: /data/orders.sqlite
+    ORDER_DEADLINE_SECONDS: ${LAB_DEADLINE_SECONDS:-60}
+  volumes:
+    - orders:/data
+
+services:
+  api:
+    <<: *orders
+    command: [api]
+    ports:
+      - "127.0.0.1:${LAB_API_PORT:-8080}:8080"
+    healthcheck:
+      test: [CMD, python, -c, "from urllib.request import urlopen; urlopen('http://127.0.0.1:8080/healthz', timeout=2).close()"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+  worker:
+    <<: *orders
+    command: [worker]
+    depends_on:
+      api:
+        condition: service_healthy
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    ports:
+      - "127.0.0.1:${LAB_PROM_PORT:-9090}:9090"
+    volumes:
+      - ./prometheus:/etc/prometheus:ro
+      - prometheus:/prometheus
+
+volumes:
+  orders:
+  prometheus:
