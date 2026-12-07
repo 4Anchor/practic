@@ -66,3 +66,50 @@ tests:
       - expr: 'max(ALERTS{alertname="OrdersHighBurnRate",alertstate="firing"})'
         eval_time: 3m
         exp_samples: []
+
+  - name: burn 14.3 stays below the page threshold
+    interval: 5s
+    input_series:
+      - series: 'orders_deadline_total{job="orders",instance="api:8080",result="on_time"}'
+        values: '0+9857x36'
+      - series: 'orders_deadline_total{job="orders",instance="api:8080",result="missed_deadline"}'
+        values: '0+143x36'
+    promql_expr_test:
+      - expr: 'max(ALERTS{alertname="OrdersHighBurnRate"})'
+        eval_time: 3m
+        exp_samples: []
+
+  - name: burn 14.5 must persist for ten seconds before paging
+    interval: 5s
+    input_series:
+      - series: 'orders_deadline_total{job="orders",instance="api:8080",result="on_time"}'
+        values: '0+9855x36'
+      - series: 'orders_deadline_total{job="orders",instance="api:8080",result="missed_deadline"}'
+        values: '0+145x36'
+    promql_expr_test:
+      - expr: 'max(ALERTS{alertname="OrdersHighBurnRate",alertstate="pending"})'
+        eval_time: 10s
+        exp_samples:
+          - labels: '{}'
+            value: 1
+      - expr: 'max(ALERTS{alertname="OrdersHighBurnRate",alertstate="firing"})'
+        eval_time: 10s
+        exp_samples: []
+      - expr: 'max(ALERTS{alertname="OrdersHighBurnRate",alertstate="firing"})'
+        eval_time: 15s
+        exp_samples:
+          - labels: '{}'
+            value: 1
+
+  - name: scrape failure leaves the order SLI unknown
+    interval: 5s
+    input_series:
+      - series: 'up{job="orders",instance="api:8080"}'
+        values: '0x36'
+    promql_expr_test:
+      - expr: 'orders:deadline_success_ratio:2m >= 0'
+        eval_time: 3m
+        exp_samples: []
+      - expr: 'max(ALERTS{alertname="OrdersHighBurnRate"})'
+        eval_time: 3m
+        exp_samples: []

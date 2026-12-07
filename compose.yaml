@@ -25,7 +25,7 @@ services:
       api:
         condition: service_healthy
   prometheus:
-    image: prom/prometheus:v3.5.0
+    image: prom/prometheus:v3.13.6
     ports:
       - "127.0.0.1:${LAB_PROM_PORT:-9090}:9090"
     volumes:

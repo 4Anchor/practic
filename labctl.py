@@ -1,4 +1,4 @@
-"""Generate synthetic orders and save observations for the assignment."""
+"""Submit orders to the lab API and save observations for the assignment."""
 
 import argparse
 import json
@@ -79,13 +79,18 @@ def capture(phase):
 
 def reconcile():
     report = {}
-    failed = False
+    issues = []
+    seen = set()
     for cohort in COHORTS:
         orders = json.loads((EVIDENCE / f"{cohort}-orders.json").read_text(encoding="utf-8"))["orders"]
         results = []
         counts = dict(on_time=0, late=0, pending=0, missing=0)
         for accepted in orders:
             order_id = accepted["order_id"]
+            if order_id in seen:
+                issues.append(f"{cohort}: duplicate order ID {order_id}")
+                continue
+            seen.add(order_id)
             try:
                 _, order = request_json(f"{API}/orders/{order_id}")
             except HTTPError as exc:
@@ -100,16 +105,26 @@ def reconcile():
             results.append({"outcome": outcome, **order})
         report[cohort] = {"accepted": len(orders), **counts, "orders": results}
         print(f"{cohort}: {counts}")
-        failed |= bool(counts["missing"] or counts["pending"])
+        if not orders:
+            issues.append(f"{cohort}: no accepted orders")
+        if counts["missing"] or counts["pending"]:
+            issues.append(f"{cohort}: some accepted orders have no final status")
+        if cohort in ("baseline", "fresh") and counts["late"]:
+            issues.append(f"{cohort}: some orders missed their deadline")
+        if cohort == "incident" and not counts["late"]:
+            issues.append("incident: no completed order demonstrates a missed deadline")
 
+    report["issues"] = issues
     save(EVIDENCE / "reconciliation.json", report)
-    return int(failed)
+    for issue in issues:
+        print(issue)
+    return int(bool(issues))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     actions = parser.add_subparsers(dest="action", required=True)
-    send = actions.add_parser("send", help="submit a cohort of synthetic orders")
+    send = actions.add_parser("send", help="submit a cohort of orders to the API")
     send.add_argument("cohort", choices=COHORTS)
     send.add_argument("--count", type=int, default=12)
     snapshot = actions.add_parser("snapshot", help="capture current Prometheus query results")

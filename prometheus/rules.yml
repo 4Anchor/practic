@@ -1,2 +1,3 @@
-# Добавьте recording rule и alerting rule по заданию из README.
+# Создайте одну группу с полем rules. В неё войдут два правила:
+# record и expr для SLI, затем alert, expr, for и annotations для алерта.
 groups: []
