@@ -1,18 +1,29 @@
 # Практикум SRE. Как понять, что заказы снова обрабатываются?
 
-**120 минут, один инцидент, одна ВМ с Docker Compose.** API принимает заказ и возвращает HTTP 202. Затем worker обрабатывает его в фоне. Вы измерите результат для пользователя, остановите worker и решите, в какой момент можно сообщить о восстановлении.
+**120 минут, один инцидент, один стенд с Docker Compose.** API принимает заказ и возвращает HTTP 202. Затем worker обрабатывает его в фоне. Вы измерите результат для пользователя, остановите worker и решите, в какой момент можно сообщить о восстановлении.
 
 Цель сервиса — за скользящие 30 дней завершать не менее **99,9% принятых заказов за 60 секунд**. В рамках занятия будем наблюдать тот же показатель в окне 2 минуты, чтобы увидеть его изменение за один прогон.
 
 ## 1. Запустите стенд · 00:00–00:15
 
-Преподаватель заранее выдаёт ВМ в Yandex Cloud с Git, Python 3 и Docker Compose v2 либо согласует запуск локально. Все команды выполняйте на машине со стендом. Для просмотра Prometheus на своей машине откройте туннель к ВМ командой `ssh -L 9090:127.0.0.1:9090 LOGIN@VM_IP`.
+Запускайте стенд на выданной преподавателем ВМ в Yandex Cloud или, по согласованию, на своём компьютере. На машине со стендом нужны Git, Python 3 и Docker Compose (`docker compose`).
+
+**Если запускаете на своём компьютере:**
+
+- **Linux:** выполняйте команды ниже в терминале.
+- **macOS:** установите и запустите [Docker Desktop для Mac](https://docs.docker.com/desktop/setup/install/mac-install/) для своего процессора (Apple Silicon или Intel). Выполняйте команды в Terminal. Если нет `git`, установите инструменты командной строки командой `xcode-select --install`; если нет `python3`, установите [Python 3 для macOS](https://www.python.org/downloads/macos/).
+  На Mac с Apple Silicon перед запуском выполните в том же терминале `export DOCKER_DEFAULT_PLATFORM=linux/amd64`: используемый тег Prometheus не объявляет платформу `linux/arm64`, поэтому стенд запускается в режиме эмуляции.
+- **Windows:** установите [Ubuntu в WSL 2](https://learn.microsoft.com/en-us/windows/wsl/install) и запустите [Docker Desktop для Windows](https://docs.docker.com/desktop/setup/install/windows-install/) с движком WSL 2. В Docker Desktop откройте **Settings → Resources → WSL Integration** и включите интеграцию с Ubuntu. Выполняйте команды практикума в терминале Ubuntu, не в PowerShell. Если в Ubuntu нет Git или Python 3, выполните `sudo apt update && sudo apt install -y git python3`. Клонируйте репозиторий в домашний каталог Ubuntu (`cd ~`), а не в `/mnt/c`.
+
+В выбранном терминале должны работать `git --version`, `python3 --version` и `docker compose version`. Затем запустите стенд:
 
 ```bash
 git clone https://github.com/4Anchor/practic.git
 cd practic
 docker compose up -d --build --wait
 ```
+
+Если запустили стенд на ВМ, на своём компьютере откройте SSH-туннель: `ssh -L 9090:127.0.0.1:9090 LOGIN@VM_IP`. Для локального запуска туннель не нужен.
 
 Откройте [Prometheus](http://127.0.0.1:9090/) и выполните `up{job="orders"}`. Значение 1 означает, что Prometheus смог прочитать метрики API. API сохраняет заказ в SQLite, worker выставляет время завершения. Метрики обновляются при сборе каждые 5 секунд.
 
